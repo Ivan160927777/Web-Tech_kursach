@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mini-lms-config
+data:
+  NODE_ENV: "production"
+  PORT: "3000"
+  DATABASE_URL: "file:./data/dev.db"
+  JWT_EXPIRES_IN: "2h"
+  CORS_ORIGIN: "http://mini-lms.local"

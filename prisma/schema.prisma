@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  username     String   @unique
+  role         String   @default("STUDENT")
+  passwordHash String
+  createdAt    DateTime @default(now())
+  courses      Course[] @relation("CourseOwner")
+  enrollments  Enrollment[]
+  submissions  Submission[]
+}
+
+model Course {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String
+  level       String
+  published   Boolean  @default(false)
+  ownerId     Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  owner       User     @relation("CourseOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  modules     Module[]
+  assignments Assignment[]
+  enrollments Enrollment[]
+  @@index([ownerId])
+}
+
+model Enrollment {
+  id        Int      @id @default(autoincrement())
+  courseId  Int
+  studentId Int
+  createdAt DateTime @default(now())
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  @@unique([courseId, studentId])
+  @@index([studentId])
+}
+
+model Module {
+  id        Int      @id @default(autoincrement())
+  title     String
+  position  Int      @default(0)
+  courseId  Int
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons   Lesson[]
+  @@index([courseId])
+}
+
+model Lesson {
+  id        Int      @id @default(autoincrement())
+  title     String
+  content   String
+  position  Int      @default(0)
+  moduleId  Int
+  module    Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  @@index([moduleId])
+}
+
+model Assignment {
+  id          Int          @id @default(autoincrement())
+  title       String
+  description String
+  dueDate     DateTime?
+  courseId    Int
+  lessonId    Int?
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  submissions Submission[]
+  @@index([courseId])
+}
+
+model Submission {
+  id           Int       @id @default(autoincrement())
+  answer       String
+  status       String    @default("SUBMITTED")
+  submittedAt  DateTime  @default(now())
+  assignmentId Int
+  studentId    Int
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student      User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  grade        Grade?
+  @@unique([assignmentId, studentId])
+  @@index([studentId])
+}
+
+model Grade {
+  id           Int        @id @default(autoincrement())
+  score        Float
+  comment      String     @default("")
+  gradedAt     DateTime   @default(now())
+  submissionId Int        @unique
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+}

@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mini-lms-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mini-lms-api
+  template:
+    metadata:
+      labels:
+        app: mini-lms-api
+    spec:
+      containers:
+        - name: api
+          image: mini-lms-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: mini-lms-config
+            - secretRef:
+                name: mini-lms-secret
+          volumeMounts:
+            - name: sqlite-storage
+              mountPath: /app/prisma/data
+      volumes:
+        - name: sqlite-storage
+          persistentVolumeClaim:
+            claimName: mini-lms-sqlite-pvc

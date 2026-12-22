@@ -1,0 +1,24 @@
+FROM node:20-alpine
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm install
+
+COPY prisma ./prisma
+RUN npx prisma generate
+
+COPY server ./server
+COPY server.js ./
+COPY openapi.yaml ./
+COPY scripts ./scripts
+COPY package.json ./
+
+RUN mkdir -p /app/prisma/data
+
+ENV NODE_ENV=production
+ENV DATABASE_URL="file:./data/dev.db"
+
+EXPOSE 3000
+
+CMD ["sh", "-c", "npx prisma migrate deploy && node server.js"]

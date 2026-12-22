@@ -1,0 +1,536 @@
+openapi: 3.0.3
+info:
+  title: Mini-LMS API
+  version: 3.0.0
+  description: >
+    HTTP API платформы Mini-LMS. Защищённые операции требуют JWT Bearer-токен.
+servers:
+  - url: http://localhost:3000
+    description: Локальный сервер
+  - url: http://localhost:8080
+    description: Docker Compose
+tags:
+  - name: Auth
+    description: Регистрация и авторизация
+  - name: Courses
+    description: Курсы и управление доступом учеников
+  - name: Learning
+    description: Модули, уроки, задания, сдачи и оценки
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: teacher@example.com
+        username:
+          type: string
+          example: teacher
+        role:
+          type: string
+          enum: [TEACHER, STUDENT]
+        password:
+          type: string
+          format: password
+          minLength: 8
+          example: password123
+    Login:
+      type: object
+      required: [login, password]
+      properties:
+        login:
+          type: string
+          description: Email или имя пользователя
+          example: teacher@example.com
+        email:
+          type: string
+          description: Альтернативное поле для email
+        password:
+          type: string
+          format: password
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+    User:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        email: { type: string, format: email }
+        username: { type: string }
+        role: { type: string, enum: [TEACHER, STUDENT] }
+    CourseInput:
+      type: object
+      required: [title, description, level, published]
+      properties:
+        title: { type: string, maxLength: 100, example: Основы JavaScript }
+        description: { type: string, minLength: 10, maxLength: 500 }
+        level: { type: string, enum: [Начальный, Средний, Продвинутый] }
+        published: { type: boolean, example: true }
+    Course:
+      allOf:
+        - $ref: '#/components/schemas/CourseInput'
+        - type: object
+          properties:
+            id: { type: integer }
+            ownerId: { type: integer }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    ModuleInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        position: { type: integer, default: 0 }
+    LessonInput:
+      type: object
+      required: [title, content]
+      properties:
+        title: { type: string }
+        content: { type: string }
+        position: { type: integer, default: 0 }
+    AssignmentInput:
+      type: object
+      required: [title, description]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        lessonId: { type: integer, nullable: true }
+        dueDate: { type: string, format: date-time, nullable: true }
+    SubmissionInput:
+      type: object
+      required: [answer]
+      properties:
+        answer: { type: string }
+    GradeInput:
+      type: object
+      required: [score]
+      properties:
+        score: { type: number, minimum: 0, maximum: 100 }
+        comment: { type: string }
+    Error:
+      type: object
+      properties:
+        error: { type: string, example: Недостаточно прав для выполнения операции }
+  responses:
+    Unauthorized:
+      description: Отсутствует или недействителен JWT-токен
+    Forbidden:
+      description: Недостаточно прав для выполнения операции
+    NotFound:
+      description: Объект не найден или недоступен пользователю
+    ValidationError:
+      description: Ошибка проверки входных данных
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+security:
+  - bearerAuth: []
+paths:
+  /api/auth/signup:
+    post:
+      tags: [Auth]
+      summary: Регистрация пользователя
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '201':
+          description: Пользователь создан, возвращён JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '409': { description: Email или имя пользователя уже зарегистрированы }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Вход по email или имени пользователя
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+      responses:
+        '200':
+          description: Успешный вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401': { description: Неверный логин или пароль }
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Получить данные текущего пользователя
+      responses:
+        '200': { description: Данные пользователя }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/courses:
+    get:
+      tags: [Courses]
+      summary: Получить доступные текущему пользователю курсы
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: level
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string, enum: [published, draft] }
+      responses:
+        '200': { description: Список курсов }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Courses]
+      summary: Создать курс (учитель)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CourseInput'
+      responses:
+        '201': { description: Курс создан }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/courses/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [Courses]
+      summary: Получить курс и его учебное содержимое
+      responses:
+        '200': { description: Данные курса }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Courses]
+      summary: Частично обновить курс (владелец-учитель)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                title: { type: string }
+                description: { type: string }
+                level: { type: string, enum: [Начальный, Средний, Продвинутый] }
+                published: { type: boolean }
+      responses:
+        '200': { description: Курс обновлён }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Courses]
+      summary: Удалить курс (владелец-учитель)
+      responses:
+        '204': { description: Курс удалён }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/courses/{id}/students:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Courses]
+      summary: Получить список учеников курса
+      responses:
+        '200': { description: Список учеников }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Courses]
+      summary: Добавить ученика в курс по username
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username: { type: string }
+      responses:
+        '201': { description: Ученик добавлен }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/courses/{id}/modules:
+    post:
+      tags: [Learning]
+      summary: Создать модуль курса
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleInput'
+      responses:
+        '201': { description: Модуль создан }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/modules/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer }
+    patch:
+      tags: [Learning]
+      summary: Изменить модуль
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleInput'
+      responses:
+        '200': { description: Модуль обновлён }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Learning]
+      summary: Удалить модуль
+      responses:
+        '204': { description: Модуль удалён }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/lessons:
+    get:
+      tags: [Learning]
+      summary: Получить уроки модуля
+      parameters:
+        - in: query
+          name: moduleId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Список уроков }
+        '400': { description: Не указан moduleId }
+    post:
+      tags: [Learning]
+      summary: Создать урок (совместимый маршрут)
+      description: Принимает moduleId, title и content.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [moduleId, title, content]
+              properties:
+                moduleId: { type: integer }
+                title: { type: string }
+                content: { type: string }
+      responses:
+        '201': { description: Урок создан }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/modules/{id}/lessons:
+    post:
+      tags: [Learning]
+      summary: Создать урок в модуле
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LessonInput'
+      responses:
+        '201': { description: Урок создан }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/lessons/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Learning]
+      summary: Получить урок
+      responses:
+        '200': { description: Данные урока }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Learning]
+      summary: Изменить урок
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LessonInput'
+      responses:
+        '200': { description: Урок обновлён }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Learning]
+      summary: Удалить урок
+      responses:
+        '204': { description: Урок удалён }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/assignments:
+    get:
+      tags: [Learning]
+      summary: Получить задания курса
+      parameters:
+        - in: query
+          name: courseId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Список заданий }
+    post:
+      tags: [Learning]
+      summary: Создать задание
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentInput'
+      responses:
+        '201': { description: Задание создано }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/courses/{id}/assignments:
+    post:
+      tags: [Learning]
+      summary: Создать задание в курсе
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentInput'
+      responses:
+        '201': { description: Задание создано }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/assignments/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer }
+    patch:
+      tags: [Learning]
+      summary: Изменить задание
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentInput'
+      responses:
+        '200': { description: Задание обновлено }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Learning]
+      summary: Удалить задание
+      responses:
+        '204': { description: Задание удалено }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/assignments/{id}/submissions:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer }
+    post:
+      tags: [Learning]
+      summary: Отправить решение задания
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmissionInput'
+      responses:
+        '201': { description: Ответ отправлен }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    get:
+      tags: [Learning]
+      summary: Получить сдачи задания (учитель)
+      responses:
+        '200': { description: Список сдач }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/submissions:
+    get:
+      tags: [Learning]
+      summary: Получить работы текущего пользователя
+      responses:
+        '200': { description: Список работ }
+    post:
+      tags: [Learning]
+      summary: Отправить решение задания через общий маршрут
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assignmentId, answer]
+              properties:
+                assignmentId: { type: integer }
+                answer: { type: string }
+      responses:
+        '201': { description: Ответ отправлен }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/submissions/{id}/grade:
+    post:
+      tags: [Learning]
+      summary: Выставить оценку за работу
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GradeInput'
+      responses:
+        '201': { description: Оценка сохранена }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/grades:
+    get:
+      tags: [Learning]
+      summary: Получить оценки
+      responses:
+        '200': { description: Список оценок }
