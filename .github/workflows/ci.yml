@@ -1,3 +1,4 @@
+
 name: Mini-LMS CI
 
 on:
@@ -31,3 +32,22 @@ jobs:
 
       - name: Server tests
         run: npm run test:api
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.api
+          push: false
+          tags: mini-lms-api:latest
+
+      - name: Build Frontend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.frontend
+          push: false
+          tags: mini-lms-frontend:latest
